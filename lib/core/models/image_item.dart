@@ -14,6 +14,8 @@ class ImageItem {
     this.zoom = 1.0,
     this.offsetX = 0,
     this.offsetY = 0,
+    this.sourceWidth,
+    this.sourceHeight,
   });
 
   static const int defaultDurationMs = 5000;
@@ -44,6 +46,10 @@ class ImageItem {
   final double offsetX;
   final double offsetY;
 
+  /// Dimensões originais do arquivo (preenchidas na importação).
+  final int? sourceWidth;
+  final int? sourceHeight;
+
   ImageItem copyWith({
     String? path,
     int? order,
@@ -54,6 +60,8 @@ class ImageItem {
     double? zoom,
     double? offsetX,
     double? offsetY,
+    int? sourceWidth,
+    int? sourceHeight,
   }) => ImageItem(
     id: id,
     path: path ?? this.path,
@@ -65,6 +73,8 @@ class ImageItem {
     zoom: zoom ?? this.zoom,
     offsetX: offsetX ?? this.offsetX,
     offsetY: offsetY ?? this.offsetY,
+    sourceWidth: sourceWidth ?? this.sourceWidth,
+    sourceHeight: sourceHeight ?? this.sourceHeight,
   );
 
   JsonMap toJson() => {
@@ -78,6 +88,8 @@ class ImageItem {
     'zoom': zoom,
     'offsetX': offsetX,
     'offsetY': offsetY,
+    'sourceWidth': sourceWidth,
+    'sourceHeight': sourceHeight,
   };
 
   factory ImageItem.fromJson(JsonMap json) => ImageItem(
@@ -99,5 +111,7 @@ class ImageItem {
     zoom: readDouble(json, 'zoom', 1).clamp(0.05, 20),
     offsetX: readDouble(json, 'offsetX'),
     offsetY: readDouble(json, 'offsetY'),
+    sourceWidth: readIntOrNull(json, 'sourceWidth'),
+    sourceHeight: readIntOrNull(json, 'sourceHeight'),
   );
 }

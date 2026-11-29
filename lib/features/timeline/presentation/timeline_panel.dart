@@ -7,6 +7,8 @@ import '../../../app/theme/sg_theme.dart';
 import '../../../core/models/models.dart';
 import '../../../core/timeline/timeline.dart';
 import '../../../core/utils/time_format.dart';
+import '../../editor/application/selection.dart';
+import '../../preview/application/playback_controller.dart';
 import '../../projects/application/project_providers.dart';
 
 /// Timeline simplificada: régua, faixa de imagens (com transições),
@@ -52,64 +54,112 @@ class TimelinePanel extends ConsumerWidget {
               final trackWidth = constraints.maxWidth - _labelWidth - 14;
               final visibleMs = math.max(_minVisibleMs, timeline.totalMs);
               final pxPerMs = trackWidth / visibleMs;
-              return Stack(
-                children: [
-                  Column(
-                    children: [
-                      _row(
-                        c,
-                        '',
-                        _Ruler(
-                          visibleMs: visibleMs,
-                          pxPerMs: pxPerMs,
-                          maxSegmentMs: maxSegment,
+              final selectedId = ref.watch(selectedImageIdProvider);
+              final playback = ref.read(playbackProvider.notifier);
+              int frameAt(double dx) => msToFrames(
+                ((dx - _labelWidth) / pxPerMs).round(),
+                timeline.fps,
+              );
+              return GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTapDown: (d) => playback.seek(frameAt(d.localPosition.dx)),
+                onHorizontalDragStart: (d) =>
+                    playback.seek(frameAt(d.localPosition.dx)),
+                onHorizontalDragUpdate: (d) =>
+                    playback.seek(frameAt(d.localPosition.dx)),
+                child: Stack(
+                  children: [
+                    Column(
+                      children: [
+                        _row(
+                          c,
+                          '',
+                          _Ruler(
+                            visibleMs: visibleMs,
+                            pxPerMs: pxPerMs,
+                            maxSegmentMs: maxSegment,
+                          ),
+                          _rulerHeight,
                         ),
-                        _rulerHeight,
-                      ),
-                      _row(
-                        c,
-                        'Imagens',
-                        _ImageTrack(timeline: timeline, pxPerMs: pxPerMs),
-                        _trackHeight,
-                      ),
-                      _row(
-                        c,
-                        'Overlays',
-                        _OverlayTrack(
-                          overlays: project.overlays,
-                          totalMs: timeline.totalMs,
-                          pxPerMs: pxPerMs,
+                        _row(
+                          c,
+                          'Imagens',
+                          _ImageTrack(
+                            timeline: timeline,
+                            pxPerMs: pxPerMs,
+                            selectedId: selectedId,
+                            onSelect: (id) => ref
+                                .read(selectionProvider.notifier)
+                                .selectImage(id),
+                          ),
+                          _trackHeight,
                         ),
-                        _trackHeight,
-                      ),
-                      _row(
-                        c,
-                        'Música',
-                        _AudioTrackLane(
-                          audio: project.audio,
-                          totalMs: timeline.totalMs,
-                          pxPerMs: pxPerMs,
+                        _row(
+                          c,
+                          'Overlays',
+                          _OverlayTrack(
+                            overlays: project.overlays,
+                            totalMs: timeline.totalMs,
+                            pxPerMs: pxPerMs,
+                          ),
+                          _trackHeight,
                         ),
-                        _trackHeight,
-                      ),
-                    ],
-                  ),
-                  // Marcadores de divisão de arquivos (estimativa simples).
-                  for (
-                    var t = maxSegment;
-                    t < timeline.totalMs;
-                    t += maxSegment
-                  )
-                    Positioned(
-                      left: _labelWidth + t * pxPerMs,
-                      top: 0,
-                      bottom: 6,
-                      child: Container(
-                        width: 1,
-                        color: c.danger.withValues(alpha: 0.6),
-                      ),
+                        _row(
+                          c,
+                          'Música',
+                          _AudioTrackLane(
+                            audio: project.audio,
+                            totalMs: timeline.totalMs,
+                            pxPerMs: pxPerMs,
+                          ),
+                          _trackHeight,
+                        ),
+                      ],
                     ),
-                ],
+                    // Cursor de reprodução (reconstrói sozinho a cada frame).
+                    Consumer(
+                      builder: (context, ref, _) {
+                        final frame = ref.watch(
+                          playbackProvider.select((p) => p.frame),
+                        );
+                        final x =
+                            _labelWidth +
+                            framesToMs(frame, timeline.fps) * pxPerMs;
+                        return Positioned(
+                          left: x - 5,
+                          top: 0,
+                          bottom: 4,
+                          child: IgnorePointer(
+                            child: SizedBox(
+                              width: 11,
+                              child: Column(
+                                children: [
+                                  Container(
+                                    width: 11,
+                                    height: 9,
+                                    decoration: BoxDecoration(
+                                      color: c.accent,
+                                      borderRadius: const BorderRadius.vertical(
+                                        top: Radius.circular(2),
+                                        bottom: Radius.circular(6),
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Container(
+                                      width: 1.5,
+                                      color: c.accent,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
               );
             },
           ),
@@ -228,10 +278,17 @@ class _LaneBackground extends StatelessWidget {
 }
 
 class _ImageTrack extends StatelessWidget {
-  const _ImageTrack({required this.timeline, required this.pxPerMs});
+  const _ImageTrack({
+    required this.timeline,
+    required this.pxPerMs,
+    required this.selectedId,
+    required this.onSelect,
+  });
 
   final Timeline timeline;
   final double pxPerMs;
+  final String? selectedId;
+  final ValueChanged<String> onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -252,25 +309,35 @@ class _ImageTrack extends StatelessWidget {
               width: math.max(2, x(clip.endFrame) - x(clip.startFrame)),
               top: 0,
               bottom: 0,
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 0.5),
-                padding: const EdgeInsets.only(left: 6),
-                alignment: Alignment.centerLeft,
-                decoration: BoxDecoration(
-                  color: c.trackImage.withValues(alpha: 0.85),
-                  borderRadius: BorderRadius.circular(
-                    SgMetrics.radiusSmall - 1,
+              child: GestureDetector(
+                onTap: () => onSelect(clip.imageId),
+                child: AnimatedContainer(
+                  duration: SgMetrics.fast,
+                  margin: const EdgeInsets.symmetric(horizontal: 0.5),
+                  padding: const EdgeInsets.only(left: 6),
+                  alignment: Alignment.centerLeft,
+                  decoration: BoxDecoration(
+                    color: c.trackImage.withValues(
+                      alpha: clip.imageId == selectedId ? 1 : 0.75,
+                    ),
+                    borderRadius: BorderRadius.circular(
+                      SgMetrics.radiusSmall - 1,
+                    ),
+                    border: clip.imageId == selectedId
+                        ? Border.all(color: Colors.white, width: 1.5)
+                        : null,
                   ),
-                ),
-                child: Text(
-                  '${clip.index + 1}',
-                  style: SgText.caption(c).copyWith(color: Colors.white),
+                  child: Text(
+                    '${clip.index + 1}',
+                    style: SgText.caption(c).copyWith(color: Colors.white),
+                  ),
                 ),
               ),
             ),
           // Transições: faixa hachurada sobre a sobreposição.
           for (final clip in timeline.clips.where((c) => c.hasTransition))
             Positioned(
+              key: ValueKey('t${clip.imageId}'),
               left: x(clip.startFrame),
               width: math.max(
                 2,
@@ -278,15 +345,17 @@ class _ImageTrack extends StatelessWidget {
               ),
               top: 0,
               bottom: 0,
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.white.withValues(alpha: 0.05),
-                      Colors.white.withValues(alpha: 0.35),
-                    ],
+              child: IgnorePointer(
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.white.withValues(alpha: 0.05),
+                        Colors.white.withValues(alpha: 0.35),
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(3),
                   ),
-                  borderRadius: BorderRadius.circular(3),
                 ),
               ),
             ),

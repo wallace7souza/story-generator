@@ -115,11 +115,13 @@ class ProjectRepository {
         return project;
       });
       await layout.ensureStructure();
-      return LoadedProject(
+      final loaded = LoadedProject(
         project: result.value,
         directory: directory,
         recoveredFromBackup: result.recoveredFromBackup,
       );
+      await cleanupUnreferencedAssets(loaded);
+      return loaded;
     } on UnsupportedSchemaException catch (e) {
       throw ProjectLoadException(e.toString(), e);
     } catch (e) {
@@ -128,6 +130,41 @@ class ProjectRepository {
         e,
       );
     }
+  }
+
+  /// Remove de `assets/` as cópias que o projeto não referencia mais
+  /// (ex.: imagens removidas da sequência). Os originais do usuário, fora da
+  /// pasta do projeto, nunca são tocados. Retorna quantos arquivos saíram.
+  Future<int> cleanupUnreferencedAssets(LoadedProject loaded) async {
+    final project = loaded.project;
+    final referenced = {
+      for (final i in project.images) loaded.layout.resolve(i.path),
+      for (final o in project.overlays) loaded.layout.resolve(o.path),
+      if (project.audio != null) loaded.layout.resolve(project.audio!.path),
+    }.map((path) => p.normalize(path).toLowerCase()).toSet();
+
+    var removed = 0;
+    for (final folder in [
+      ProjectLayout.imagesRel,
+      ProjectLayout.overlaysRel,
+      ProjectLayout.audioRel,
+    ]) {
+      final dir = Directory(loaded.layout.resolve(folder));
+      if (!await dir.exists()) continue;
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        if (referenced.contains(p.normalize(entity.path).toLowerCase())) {
+          continue;
+        }
+        try {
+          await entity.delete();
+          removed++;
+        } on FileSystemException {
+          // Arquivo em uso: tenta de novo na próxima abertura.
+        }
+      }
+    }
+    return removed;
   }
 
   /// Grava [project] de forma atômica, com backup da versão anterior.

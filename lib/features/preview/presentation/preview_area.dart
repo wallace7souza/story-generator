@@ -1,30 +1,30 @@
-import 'dart:io';
-
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/sg_theme.dart';
 import '../../../app/widgets/sg_button.dart';
 import '../../../app/widgets/sg_panel.dart';
+import '../../../core/timeline/timeline.dart';
 import '../../../core/utils/time_format.dart';
+import '../../editor/application/selection.dart';
+import '../../images/application/image_actions.dart';
 import '../../projects/application/project_providers.dart';
+import '../application/playback_controller.dart';
+import 'composition_view.dart';
 
 /// Área central: canvas vertical 9:16 e controles de reprodução.
-///
-/// Fase 1: canvas, indicador de tempo e controles (inativos). A composição
-/// real (fit, zoom, posição, transições) chega nas Fases 2 e 3.
 class PreviewArea extends ConsumerWidget {
   const PreviewArea({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.sg;
-    final session = ref.watch(projectProvider);
-    final timeline = ref.watch(timelineProvider);
-    if (session == null) return const SizedBox.shrink();
-    final canvas = session.project.canvas;
-    final images = session.project.images;
-    final hasContent = images.isNotEmpty;
+    final canvas = ref.watch(projectProvider.select((s) => s?.project.canvas));
+    final hasImages = ref.watch(
+      projectProvider.select((s) => s?.project.images.isNotEmpty ?? false),
+    );
+    if (canvas == null) return const SizedBox.shrink();
 
     return Column(
       children: [
@@ -49,70 +49,77 @@ class PreviewArea extends ConsumerWidget {
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(SgMetrics.radiusLarge),
-                    child: hasContent
-                        ? Image.file(
-                            File(session.layout.resolve(images.first.path)),
-                            fit: BoxFit.cover,
-                            cacheHeight: 1280,
-                            errorBuilder: (_, _, _) => const _CanvasPlaceholder(
-                              icon: CupertinoIcons.exclamationmark_triangle,
-                              title: 'Imagem não encontrada',
-                            ),
+                    child: hasImages
+                        ? const ColoredBox(
+                            color: Colors.black,
+                            child: CompositionView(),
                           )
-                        : const _CanvasPlaceholder(
-                            icon: CupertinoIcons.photo,
-                            title: 'Adicione imagens',
-                            message: 'O preview do story aparece aqui',
-                          ),
+                        : const _EmptyCanvas(),
                   ),
                 ),
               ),
             ),
           ),
         ),
-        _TransportBar(
-          totalMs: timeline?.totalMs ?? 0,
-          enabled: hasContent,
-          canvasLabel: '${canvas.width} × ${canvas.height} · ${canvas.fps} fps',
-        ),
+        const _TransportBar(),
       ],
     );
   }
 }
 
-class _CanvasPlaceholder extends StatelessWidget {
-  const _CanvasPlaceholder({
-    required this.icon,
-    required this.title,
-    this.message,
-  });
-
-  final IconData icon;
-  final String title;
-  final String? message;
+class _EmptyCanvas extends ConsumerWidget {
+  const _EmptyCanvas();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Center(
-      child: SgEmptyState(icon: icon, title: title, message: message),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SgEmptyState(
+            icon: CupertinoIcons.photo_on_rectangle,
+            title: 'Adicione imagens',
+            message:
+                'Arraste arquivos do Explorer para cá\nou use o botão abaixo',
+          ),
+          SgButton(
+            label: 'Adicionar imagens…',
+            icon: CupertinoIcons.plus,
+            variant: SgButtonVariant.primary,
+            onPressed: () => ImageActions.pickAndImport(context, ref),
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _TransportBar extends StatelessWidget {
-  const _TransportBar({
-    required this.totalMs,
-    required this.enabled,
-    required this.canvasLabel,
-  });
+/// Barra de transporte: imagem anterior, reproduzir/pausar, próxima e tempo.
+class _TransportBar extends ConsumerWidget {
+  const _TransportBar();
 
-  final int totalMs;
-  final bool enabled;
-  final String canvasLabel;
+  /// Índice da imagem visível no cursor atual.
+  static int? _currentIndex(Timeline? timeline, int frame) =>
+      timeline?.stateAt(frame)?.clipIndex;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = context.sg;
+    final timeline = ref.watch(timelineProvider);
+    final playback = ref.watch(playbackProvider);
+    final canvas = ref.watch(projectProvider.select((s) => s?.project.canvas));
+    final enabled = timeline != null && !timeline.isEmpty;
+    final fps = timeline?.fps ?? 30;
+
+    void go(int delta) {
+      if (timeline == null || timeline.isEmpty) return;
+      final index = _currentIndex(timeline, playback.frame) ?? 0;
+      final target = (index + delta).clamp(0, timeline.clips.length - 1);
+      ref
+          .read(selectionProvider.notifier)
+          .selectImage(timeline.clips[target].imageId);
+    }
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Container(
@@ -128,15 +135,21 @@ class _TransportBar extends StatelessWidget {
           children: [
             SgIconButton(
               icon: CupertinoIcons.backward_end_fill,
-              tooltip: 'Imagem anterior',
-              onPressed: enabled ? () {} : null,
+              tooltip: 'Imagem anterior (←)',
+              onPressed: enabled ? () => go(-1) : null,
               iconSize: 13,
             ),
             const SizedBox(width: 2),
             SgIconButton(
-              icon: CupertinoIcons.play_fill,
-              tooltip: 'Reproduzir (Espaço)',
-              onPressed: enabled ? () {} : null,
+              icon: playback.playing
+                  ? CupertinoIcons.pause_fill
+                  : CupertinoIcons.play_fill,
+              tooltip: playback.playing
+                  ? 'Pausar (Espaço)'
+                  : 'Reproduzir (Espaço)',
+              onPressed: enabled
+                  ? ref.read(playbackProvider.notifier).toggle
+                  : null,
               size: 32,
               iconSize: 16,
               color: c.textPrimary,
@@ -144,19 +157,27 @@ class _TransportBar extends StatelessWidget {
             const SizedBox(width: 2),
             SgIconButton(
               icon: CupertinoIcons.forward_end_fill,
-              tooltip: 'Próxima imagem',
-              onPressed: enabled ? () {} : null,
+              tooltip: 'Próxima imagem (→)',
+              onPressed: enabled ? () => go(1) : null,
               iconSize: 13,
             ),
             const SizedBox(width: 12),
-            Text(
-              '${formatTimecode(0)}  /  ${formatTimecode(totalMs)}',
-              style: SgText.mono(c).copyWith(color: c.textPrimary),
+            SizedBox(
+              width: 118,
+              child: Text(
+                '${formatTimecode(framesToMs(playback.frame, fps))}  /  '
+                '${formatTimecode(timeline?.totalMs ?? 0)}',
+                style: SgText.mono(c).copyWith(color: c.textPrimary),
+              ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Container(width: 0.5, height: 18, color: c.separator),
             const SizedBox(width: 12),
-            Text(canvasLabel, style: SgText.caption(c)),
+            if (canvas != null)
+              Text(
+                '${canvas.width} × ${canvas.height} · ${canvas.fps} fps',
+                style: SgText.caption(c),
+              ),
             const SizedBox(width: 10),
           ],
         ),

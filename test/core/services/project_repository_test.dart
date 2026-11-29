@@ -118,6 +118,27 @@ void main() {
     expect(reopened.project.images.single.path, rel);
   });
 
+  test('ao abrir, remove cópias de assets não referenciadas', () async {
+    final loaded = await repo.create('Limpeza');
+    final keep = File(loaded.layout.resolve('assets/images/fica.png'));
+    final orphan = File(loaded.layout.resolve('assets/images/sobra.png'));
+    final orphanAudio = File(loaded.layout.resolve('assets/audio/velha.mp3'));
+    for (final f in [keep, orphan, orphanAudio]) {
+      await f.writeAsBytes([1]);
+    }
+    await repo.save(
+      loaded.directory,
+      loaded.project.copyWith(
+        images: const [ImageItem(id: 'i', path: 'assets/images/fica.png')],
+      ),
+    );
+
+    await repo.open(loaded.directory);
+    expect(await keep.exists(), isTrue);
+    expect(await orphan.exists(), isFalse);
+    expect(await orphanAudio.exists(), isFalse);
+  });
+
   group('AssetImporter', () {
     test('copia com nome seguro, caminho relativo e sem colisão', () async {
       final loaded = await repo.create('Assets');

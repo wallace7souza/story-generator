@@ -7,15 +7,31 @@ import '../../../app/widgets/sg_controls.dart';
 import '../../../app/widgets/sg_panel.dart';
 import '../../../core/models/models.dart';
 import '../../../core/utils/time_format.dart';
+import '../../images/presentation/image_inspector.dart';
 import '../../projects/application/project_actions.dart';
 import '../../projects/application/project_providers.dart';
+import '../application/selection.dart';
 
-/// Painel direito: propriedades do elemento selecionado.
-///
-/// Fase 1: sem seleção, mostra as propriedades do projeto. Imagens e
-/// overlays ganham inspetores próprios nas Fases 2 e 3.
+/// Painel direito: propriedades do elemento selecionado (ou do projeto,
+/// quando nada está selecionado).
 class InspectorPanel extends ConsumerWidget {
   const InspectorPanel({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final imageId = ref.watch(selectedImageIdProvider);
+    return AnimatedSwitcher(
+      duration: SgMetrics.fast,
+      child: imageId != null
+          ? ImageInspector(key: ValueKey(imageId), imageId: imageId)
+          : const ProjectInspector(key: ValueKey('project')),
+    );
+  }
+}
+
+/// Propriedades do projeto.
+class ProjectInspector extends ConsumerWidget {
+  const ProjectInspector({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

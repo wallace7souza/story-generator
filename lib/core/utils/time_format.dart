@@ -10,6 +10,9 @@ String formatTimecode(int ms) {
 
 /// Formata uma duração curta de forma legível (ex.: `32 s`, `1 min 5 s`).
 String formatDurationShort(int ms) {
+  if (ms < 60000 && ms % 1000 != 0) {
+    return '${(ms / 1000).toStringAsFixed(1).replaceAll('.', ',')} s';
+  }
   final seconds = (ms / 1000).round();
   if (seconds < 60) return '$seconds s';
   final m = seconds ~/ 60;

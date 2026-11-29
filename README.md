@@ -9,8 +9,8 @@ como processo externo. Funciona 100% offline.
 | Fase | Escopo | Situação |
 |---|---|---|
 | 1 — Fundação | modelos, JSON, autosave, projetos, timeline, UI base | ✅ concluída |
-| 2 — Imagens | importação, ordenação, propriedades, canvas, preview | ⏳ |
-| 3 — Composição | transições, overlays, zoom, posição | ⏳ |
+| 2 — Imagens | importação, ordenação, propriedades, canvas, preview | ✅ concluída |
+| 3 — Composição | transições, overlays, zoom, posição | 🔶 preview de transições, zoom e posição prontos; overlays pendentes |
 | 4 — Áudio | importação, volume, recorte, fades, loop, preview simples | ⏳ |
 | 5 — Renderização | FFmpeg, vídeo mestre, divisão, progresso, cancelamento | ⏳ |
 | 6 — Distribuição | MSIX / Microsoft Store | ⏳ |
