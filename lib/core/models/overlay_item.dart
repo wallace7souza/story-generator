@@ -43,6 +43,13 @@ class OverlayItem {
   /// Fim na timeline global; `null` significa até o final do vídeo.
   final int? endMs;
 
+  /// Fim efetivo, dado o total da timeline.
+  int effectiveEndMs(int totalMs) => endMs ?? totalMs;
+
+  /// Visível no instante [ms]? Intervalo semiaberto `[início, fim)`.
+  bool isVisibleAt(int ms, int totalMs) =>
+      ms >= startMs && ms < effectiveEndMs(totalMs);
+
   OverlayItem copyWith({
     String? path,
     String? name,

@@ -10,8 +10,10 @@ import '../../../core/composition/composition.dart';
 import '../../../core/models/models.dart';
 import '../../../core/services/app_paths.dart';
 import '../../../core/services/image_probe.dart';
+import '../../../core/timeline/timeline.dart';
 import '../../editor/application/selection.dart';
 import '../../images/application/images_controller.dart';
+import '../../overlays/application/overlays_controller.dart';
 import '../../projects/application/project_providers.dart';
 import '../application/playback_controller.dart';
 
@@ -32,6 +34,7 @@ class CompositionView extends ConsumerWidget {
     final timeline = ref.watch(timelineProvider);
     final playback = ref.watch(playbackProvider);
     final selectedId = ref.watch(selectedImageIdProvider);
+    final selectedOverlayId = ref.watch(selectedOverlayIdProvider);
     if (session == null || timeline == null) return const SizedBox.shrink();
 
     final project = session.project;
@@ -99,16 +102,61 @@ class CompositionView extends ConsumerWidget {
           }
         }
 
+        // Overlays por cima de tudo, na ordem da lista (último no topo).
+        final ms = framesToMs(playback.frame, timeline.fps);
+        var overlayEditable = false;
+        for (final overlay in project.overlays) {
+          if (!overlay.isVisibleAt(ms, timeline.totalMs)) continue;
+          final selected = overlay.id == selectedOverlayId && !playback.playing;
+          overlayEditable |= selected;
+          layers.add(
+            _OverlayLayer(
+              key: ValueKey('ov-${overlay.id}'),
+              overlay: overlay,
+              file: session.layout.resolve(overlay.path),
+              displayScale: scale,
+              selected: selected,
+            ),
+          );
+        }
+
         Widget canvasWidget = SizedBox(
           width: w,
           height: h,
           child: ClipRect(child: Stack(children: layers)),
         );
 
-        if (editableId != null) {
+        if (overlayEditable) {
+          final controller = ref.read(overlaysControllerProvider);
+          final id = selectedOverlayId!;
           canvasWidget = _EditGestures(
-            imageId: editableId,
             displayScale: scale,
+            onPan: (d) => controller.updateOverlay(
+              id,
+              (o) => o.copyWith(x: o.x + d.dx, y: o.y + d.dy),
+            ),
+            onZoom: (f) => controller.updateOverlay(
+              id,
+              (o) => o.copyWith(zoom: (o.zoom * f).clamp(0.1, 10).toDouble()),
+            ),
+            child: canvasWidget,
+          );
+        } else if (editableId != null) {
+          final controller = ref.read(imagesControllerProvider);
+          final id = editableId;
+          canvasWidget = _EditGestures(
+            displayScale: scale,
+            onPan: (d) => controller.updateImage(
+              id,
+              (i) => i.copyWith(
+                offsetX: i.offsetX + d.dx,
+                offsetY: i.offsetY + d.dy,
+              ),
+            ),
+            onZoom: (f) => controller.updateImage(
+              id,
+              (i) => i.copyWith(zoom: (i.zoom * f).clamp(0.1, 10).toDouble()),
+            ),
             child: canvasWidget,
           );
         }
@@ -245,42 +293,90 @@ class _ImageLayer extends ConsumerWidget {
   }
 }
 
-/// Arrastar move a imagem; a roda do mouse altera o zoom (ancorado no centro).
-class _EditGestures extends ConsumerWidget {
+/// Arrastar move o elemento editado; a roda do mouse altera o zoom.
+/// Os deslocamentos chegam convertidos para pixels do canvas.
+class _EditGestures extends StatelessWidget {
   const _EditGestures({
-    required this.imageId,
     required this.displayScale,
+    required this.onPan,
+    required this.onZoom,
     required this.child,
   });
 
-  final String imageId;
   final double displayScale;
+  final ValueChanged<Offset> onPan;
+  final ValueChanged<double> onZoom;
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final controller = ref.read(imagesControllerProvider);
+  Widget build(BuildContext context) {
     return Listener(
       onPointerSignal: (event) {
-        if (event is! PointerScrollEvent) return;
-        final factor = math.exp(-event.scrollDelta.dy / 600);
-        controller.updateImage(
-          imageId,
-          (i) => i.copyWith(zoom: (i.zoom * factor).clamp(0.1, 10).toDouble()),
-        );
+        if (event is PointerScrollEvent) {
+          onZoom(math.exp(-event.scrollDelta.dy / 600));
+        }
       },
       child: MouseRegion(
         cursor: SystemMouseCursors.move,
         child: GestureDetector(
-          onPanUpdate: (d) => controller.updateImage(
-            imageId,
-            (i) => i.copyWith(
-              offsetX: i.offsetX + d.delta.dx / displayScale,
-              offsetY: i.offsetY + d.delta.dy / displayScale,
-            ),
-          ),
+          onPanUpdate: (d) => onPan(d.delta / displayScale),
           child: child,
         ),
+      ),
+    );
+  }
+}
+
+/// Overlay posicionado pelo centro, com contorno quando selecionado.
+class _OverlayLayer extends StatelessWidget {
+  const _OverlayLayer({
+    super.key,
+    required this.overlay,
+    required this.file,
+    required this.displayScale,
+    required this.selected,
+  });
+
+  final OverlayItem overlay;
+  final String file;
+  final double displayScale;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = Composition.overlayRect(overlay);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cacheWidth = (r.width * displayScale * dpr).clamp(32, 4096).round();
+    final c = context.sg;
+    return Positioned(
+      left: r.left * displayScale,
+      top: r.top * displayScale,
+      width: r.width * displayScale,
+      height: r.height * displayScale,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Opacity(
+            opacity: overlay.opacity.clamp(0, 1),
+            child: Image.file(
+              File(file),
+              fit: BoxFit.fill,
+              cacheWidth: cacheWidth,
+              gaplessPlayback: true,
+              filterQuality: FilterQuality.medium,
+              errorBuilder: (_, _, _) =>
+                  ColoredBox(color: c.warning.withValues(alpha: 0.3)),
+            ),
+          ),
+          if (selected)
+            IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(color: c.accent, width: 1.5),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

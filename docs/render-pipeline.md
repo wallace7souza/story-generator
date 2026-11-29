@@ -65,9 +65,32 @@ color=black:s=1080x1920:r=30[bg_i]; [i:v]scale=W:H[s_i]; [bg_i][s_i]overlay=x=X:
 
 Assim, preview e render compartilham exatamente a mesma geometria.
 
-## A verificar na Fase 3/5
+## Transições: equivalência preview ↔ xfade (verificado na Fase 3)
 
-- Direção das transições `slideleft/right/up/down` do `xfade` vs. preview
-  (renderizar frames do meio da transição e comparar).
-- `dissolve` do `xfade` é um dissolve por ruído; o preview usa uma aproximação
-  por opacidade.
+Teste: vermelho → azul (e gradiente → azul), frame 6 de uma transição de
+30 frames (progresso 20%).
+
+| Projeto | xfade | Entrada da nova imagem | Imagem anterior |
+|---|---|---|---|
+| `slide-left` | `slideleft` | pela direita | empurrada para a esquerda |
+| `slide-right` | `slideright` | pela esquerda | empurrada para a direita |
+| `slide-up` | `slideup` | por baixo | empurrada para cima |
+| `slide-down` | `slidedown` | por cima | empurrada para baixo |
+| `fade` | `fade` | mistura linear | — |
+| `dissolve` | `dissolve` | dissolve por ruído (preview aproxima com opacidade) | — |
+
+O progresso do preview (`(frame − início) / frames da transição`) coincide com
+o do xfade.
+
+## Overlays no FFmpeg (Fase 5)
+
+Retângulo vindo de `Composition.overlayRect` (centro x/y, largura × zoom):
+
+```
+[k:v]scale=W:H,format=rgba,colorchannelmixer=aa=<opacidade>[ov_k];
+[base][ov_k]overlay=x=X:y=Y:enable='gte(t,<início>)*lt(t,<fim>)'[base']
+```
+
+Intervalo semiaberto `[início, fim)`, igual ao preview. Overlays são aplicados
+depois das transições, na ordem da lista (o último fica por cima), e por
+estarem no vídeo mestre mantêm os tempos globais em todas as partes.

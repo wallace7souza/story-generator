@@ -8,6 +8,7 @@ import '../../../app/widgets/sg_panel.dart';
 import '../../../core/models/models.dart';
 import '../../../core/utils/time_format.dart';
 import '../../images/presentation/image_inspector.dart';
+import '../../overlays/presentation/overlay_inspector.dart';
 import '../../projects/application/project_actions.dart';
 import '../../projects/application/project_providers.dart';
 import '../application/selection.dart';
@@ -20,10 +21,13 @@ class InspectorPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final imageId = ref.watch(selectedImageIdProvider);
+    final overlayId = ref.watch(selectedOverlayIdProvider);
     return AnimatedSwitcher(
       duration: SgMetrics.fast,
       child: imageId != null
           ? ImageInspector(key: ValueKey(imageId), imageId: imageId)
+          : overlayId != null
+          ? OverlayInspector(key: ValueKey(overlayId), overlayId: overlayId)
           : const ProjectInspector(key: ValueKey('project')),
     );
   }

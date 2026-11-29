@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../models/canvas_settings.dart';
 import '../models/enums.dart';
 import '../models/image_item.dart';
+import '../models/overlay_item.dart';
 
 /// Retângulo em pixels do canvas (origem no canto superior esquerdo).
 class LayerRect {
@@ -96,5 +97,28 @@ abstract final class Composition {
       w,
       h,
     );
+  }
+
+  /// Retângulo do overlay: centro em (x, y), tamanho base × zoom.
+  static LayerRect overlayRect(OverlayItem overlay) {
+    final w = overlay.width * overlay.zoom;
+    final h = overlay.height * overlay.zoom;
+    return LayerRect(overlay.x - w / 2, overlay.y - h / 2, w, h);
+  }
+
+  /// Tamanho inicial de um overlay importado: até 40% da largura do canvas,
+  /// sem ampliar imagens pequenas, mantendo a proporção.
+  static (double, double) initialOverlaySize({
+    required CanvasSettings canvas,
+    required int sourceWidth,
+    required int sourceHeight,
+  }) {
+    final maxW = canvas.width * 0.4;
+    final maxH = canvas.height * 0.4;
+    final scale = math.min(
+      1.0,
+      math.min(maxW / sourceWidth, maxH / sourceHeight),
+    );
+    return (sourceWidth * scale, sourceHeight * scale);
   }
 }

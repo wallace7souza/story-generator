@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/timeline/timeline.dart';
 import '../../preview/application/playback_controller.dart';
 import '../../projects/application/project_providers.dart';
 
@@ -57,7 +58,24 @@ class SelectionController extends Notifier<Selection> {
     }
   }
 
-  void selectOverlay(String id) => state = OverlaySelection(id);
+  /// Seleciona o overlay; se ele não estiver visível no cursor atual,
+  /// leva o cursor ao início do seu intervalo.
+  void selectOverlay(String id, {bool seek = true}) {
+    state = OverlaySelection(id);
+    if (!seek) return;
+    final project = ref.read(projectProvider)?.project;
+    final timeline = ref.read(timelineProvider);
+    if (project == null || timeline == null || timeline.isEmpty) return;
+    final overlay = project.overlays.where((o) => o.id == id).firstOrNull;
+    if (overlay == null) return;
+    final frame = ref.read(playbackProvider).frame;
+    final ms = framesToMs(frame, timeline.fps);
+    if (!overlay.isVisibleAt(ms, timeline.totalMs)) {
+      ref
+          .read(playbackProvider.notifier)
+          .seek(msToFrames(overlay.startMs, timeline.fps));
+    }
+  }
 
   void clear() => state = const NoSelection();
 }
@@ -73,4 +91,15 @@ final selectedImageIdProvider = Provider<String?>((ref) {
   final images = ref.watch(projectProvider.select((s) => s?.project.images));
   final exists = images?.any((i) => i.id == selection.imageId) ?? false;
   return exists ? selection.imageId : null;
+});
+
+/// Overlay selecionado, se ainda existir no projeto.
+final selectedOverlayIdProvider = Provider<String?>((ref) {
+  final selection = ref.watch(selectionProvider);
+  if (selection is! OverlaySelection) return null;
+  final overlays = ref.watch(
+    projectProvider.select((s) => s?.project.overlays),
+  );
+  final exists = overlays?.any((o) => o.id == selection.overlayId) ?? false;
+  return exists ? selection.overlayId : null;
 });

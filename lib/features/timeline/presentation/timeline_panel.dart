@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,6 +9,7 @@ import '../../../core/models/models.dart';
 import '../../../core/timeline/timeline.dart';
 import '../../../core/utils/time_format.dart';
 import '../../editor/application/selection.dart';
+import '../../overlays/application/overlays_controller.dart';
 import '../../preview/application/playback_controller.dart';
 import '../../projects/application/project_providers.dart';
 
@@ -365,7 +367,7 @@ class _ImageTrack extends StatelessWidget {
   }
 }
 
-class _OverlayTrack extends StatelessWidget {
+class _OverlayTrack extends ConsumerWidget {
   const _OverlayTrack({
     required this.overlays,
     required this.totalMs,
@@ -377,31 +379,167 @@ class _OverlayTrack extends StatelessWidget {
   final double pxPerMs;
 
   @override
-  Widget build(BuildContext context) {
-    final c = context.sg;
+  Widget build(BuildContext context, WidgetRef ref) {
     if (overlays.isEmpty) {
       return const _LaneBackground(
         placeholder: 'Sem overlays',
         child: SizedBox(),
       );
     }
+    final selectedId = ref.watch(selectedOverlayIdProvider);
     return _LaneBackground(
       child: Stack(
+        clipBehavior: Clip.hardEdge,
         children: [
           for (final (i, o) in overlays.indexed)
-            Positioned(
-              left: o.startMs * pxPerMs,
-              width: math.max(2, ((o.endMs ?? totalMs) - o.startMs) * pxPerMs),
-              top: 3 + (i % 2) * 14.0,
-              height: 12,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: c.trackOverlay.withValues(alpha: 0.85),
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
+            _OverlayBar(
+              key: ValueKey(o.id),
+              overlay: o,
+              lane: i % 2,
+              totalMs: totalMs,
+              pxPerMs: pxPerMs,
+              selected: o.id == selectedId,
             ),
         ],
+      ),
+    );
+  }
+}
+
+enum _DragMode { move, start, end }
+
+/// Barra de um overlay: clique seleciona, arrastar move o intervalo,
+/// arrastar as bordas ajusta início e fim.
+class _OverlayBar extends ConsumerStatefulWidget {
+  const _OverlayBar({
+    super.key,
+    required this.overlay,
+    required this.lane,
+    required this.totalMs,
+    required this.pxPerMs,
+    required this.selected,
+  });
+
+  final OverlayItem overlay;
+  final int lane;
+  final int totalMs;
+  final double pxPerMs;
+  final bool selected;
+
+  @override
+  ConsumerState<_OverlayBar> createState() => _OverlayBarState();
+}
+
+class _OverlayBarState extends ConsumerState<_OverlayBar> {
+  static const double _edge = 6;
+  _DragMode? _mode;
+  double _dragDx = 0;
+  int _startMs0 = 0;
+  int _endMs0 = 0;
+
+  void _begin(_DragMode mode) {
+    final o = widget.overlay;
+    _mode = mode;
+    _dragDx = 0;
+    _startMs0 = o.startMs;
+    _endMs0 = o.effectiveEndMs(widget.totalMs);
+    ref.read(selectionProvider.notifier).selectOverlay(o.id, seek: false);
+  }
+
+  void _update(double dx) {
+    _dragDx += dx;
+    final delta = (_dragDx / widget.pxPerMs).round();
+    final controller = ref.read(overlaysControllerProvider);
+    final o = widget.overlay;
+    switch (_mode) {
+      case _DragMode.move:
+        final length = _endMs0 - _startMs0;
+        final start = (_startMs0 + delta).clamp(0, 1 << 31);
+        controller.setInterval(
+          o.id,
+          startMs: start,
+          // "Até o fim" continua assim enquanto a barra não se afasta do fim.
+          endMs: o.endMs == null && delta <= 0 ? null : start + length,
+        );
+      case _DragMode.start:
+        controller.setInterval(
+          o.id,
+          startMs: (_startMs0 + delta).clamp(0, _endMs0 - minOverlayMs),
+          endMs: o.endMs,
+        );
+      case _DragMode.end:
+        controller.setInterval(
+          o.id,
+          startMs: o.startMs,
+          endMs: _endMs0 + delta,
+        );
+      case null:
+        break;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.sg;
+    final o = widget.overlay;
+    final left = o.startMs * widget.pxPerMs;
+    final width = math.max(
+      8.0,
+      (o.effectiveEndMs(widget.totalMs) - o.startMs) * widget.pxPerMs,
+    );
+
+    // Bordas só mudam o cursor; o gesto único decide o modo pelo ponto
+    // onde o arraste começa.
+    Widget edge({required bool active}) => MouseRegion(
+      cursor: active ? SystemMouseCursors.resizeLeftRight : MouseCursor.defer,
+      child: const SizedBox(width: _edge),
+    );
+
+    _DragMode modeAt(double localX) {
+      if (localX <= _edge) return _DragMode.start;
+      if (o.endMs != null && localX >= width - _edge) return _DragMode.end;
+      return _DragMode.move;
+    }
+
+    return Positioned(
+      left: left,
+      width: width,
+      top: 3 + widget.lane * 14.0,
+      height: 12,
+      child: Tooltip(
+        message: o.name.isEmpty ? 'Overlay' : o.name,
+        waitDuration: const Duration(milliseconds: 800),
+        child: MouseRegion(
+          cursor: SystemMouseCursors.grab,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () =>
+                ref.read(selectionProvider.notifier).selectOverlay(o.id),
+            dragStartBehavior: DragStartBehavior.down,
+            onHorizontalDragStart: (d) => _begin(modeAt(d.localPosition.dx)),
+            onHorizontalDragUpdate: (d) => _update(d.delta.dx),
+            onHorizontalDragEnd: (_) => _mode = null,
+            child: AnimatedContainer(
+              duration: SgMetrics.fast,
+              decoration: BoxDecoration(
+                color: c.trackOverlay.withValues(
+                  alpha: widget.selected ? 1 : 0.75,
+                ),
+                borderRadius: BorderRadius.circular(3),
+                border: widget.selected
+                    ? Border.all(color: Colors.white, width: 1.2)
+                    : null,
+              ),
+              child: Row(
+                children: [
+                  edge(active: true),
+                  const Spacer(),
+                  edge(active: o.endMs != null),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

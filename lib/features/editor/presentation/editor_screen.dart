@@ -9,6 +9,8 @@ import '../../audio/presentation/audio_section.dart';
 import '../../images/application/image_actions.dart';
 import '../../images/application/images_controller.dart';
 import '../../images/presentation/images_section.dart';
+import '../../overlays/application/overlay_actions.dart';
+import '../../overlays/application/overlays_controller.dart';
 import '../../overlays/presentation/overlays_section.dart';
 import '../../preview/application/playback_controller.dart';
 import '../../preview/presentation/preview_area.dart';
@@ -35,6 +37,15 @@ class EditorScreen extends ConsumerStatefulWidget {
 
 class _EditorScreenState extends ConsumerState<EditorScreen> {
   bool _dragging = false;
+  bool _overOverlays = false;
+
+  /// A posição global está sobre a seção de overlays?
+  bool _isOverOverlays(Offset global) {
+    final box =
+        overlaysDropZoneKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return false;
+    return (box.localToGlobal(Offset.zero) & box.size).contains(global);
+  }
 
   /// Atalhos não devem disparar enquanto o usuário digita num campo.
   bool get _typing {
@@ -59,8 +70,15 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   }
 
   void _removeSelected() {
-    final id = ref.read(selectedImageIdProvider);
-    if (id != null) ref.read(imagesControllerProvider).remove(id);
+    final imageId = ref.read(selectedImageIdProvider);
+    if (imageId != null) {
+      ref.read(imagesControllerProvider).remove(imageId);
+      return;
+    }
+    final overlayId = ref.read(selectedOverlayIdProvider);
+    if (overlayId != null) {
+      ref.read(overlaysControllerProvider).remove(overlayId);
+    }
   }
 
   @override
@@ -87,12 +105,26 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         autofocus: true,
         child: DropTarget(
           onDragEntered: (_) => setState(() => _dragging = true),
-          onDragExited: (_) => setState(() => _dragging = false),
+          onDragUpdated: (d) {
+            final over = _isOverOverlays(d.globalPosition);
+            if (over != _overOverlays) setState(() => _overOverlays = over);
+          },
+          onDragExited: (_) => setState(() {
+            _dragging = false;
+            _overOverlays = false;
+          }),
           onDragDone: (details) {
-            setState(() => _dragging = false);
-            ImageActions.importPaths(context, ref, [
-              for (final f in details.files) f.path,
-            ]);
+            final paths = [for (final f in details.files) f.path];
+            final toOverlays = _isOverOverlays(details.globalPosition);
+            setState(() {
+              _dragging = false;
+              _overOverlays = false;
+            });
+            if (toOverlays) {
+              OverlayActions.importPaths(context, ref, paths);
+            } else {
+              ImageActions.importPaths(context, ref, paths);
+            }
           },
           child: Stack(
             children: [
@@ -107,10 +139,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                           color: c.sidebar,
                           child: ListView(
                             padding: const EdgeInsets.only(bottom: 12),
-                            children: const [
-                              ImagesSection(),
-                              OverlaysSection(),
-                              AudioSection(),
+                            children: [
+                              const ImagesSection(),
+                              OverlaysSection(dropHighlight: _overOverlays),
+                              const AudioSection(),
                             ],
                           ),
                         ),
@@ -144,7 +176,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 child: AnimatedOpacity(
                   duration: SgMetrics.fast,
                   opacity: _dragging ? 1 : 0,
-                  child: _DropOverlay(),
+                  child: _DropOverlay(toOverlays: _overOverlays),
                 ),
               ),
             ],
@@ -156,6 +188,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
 }
 
 class _DropOverlay extends StatelessWidget {
+  const _DropOverlay({required this.toOverlays});
+
+  final bool toOverlays;
+
   @override
   Widget build(BuildContext context) {
     final c = context.sg;
@@ -172,7 +208,12 @@ class _DropOverlay extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(CupertinoIcons.photo_on_rectangle, color: c.accent),
+              Icon(
+                toOverlays
+                    ? CupertinoIcons.square_stack_3d_up
+                    : CupertinoIcons.photo_on_rectangle,
+                color: c.accent,
+              ),
               const SizedBox(width: 12),
               Text('Solte para adicionar imagens', style: SgText.headline(c)),
             ],
