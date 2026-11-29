@@ -39,6 +39,16 @@ class OverlaySelection extends Selection {
   int get hashCode => overlayId.hashCode;
 }
 
+class AudioSelection extends Selection {
+  const AudioSelection();
+
+  @override
+  bool operator ==(Object other) => other is AudioSelection;
+
+  @override
+  int get hashCode => 7;
+}
+
 class SelectionController extends Notifier<Selection> {
   @override
   Selection build() {
@@ -77,6 +87,8 @@ class SelectionController extends Notifier<Selection> {
     }
   }
 
+  void selectAudio() => state = const AudioSelection();
+
   void clear() => state = const NoSelection();
 }
 
@@ -102,4 +114,13 @@ final selectedOverlayIdProvider = Provider<String?>((ref) {
   );
   final exists = overlays?.any((o) => o.id == selection.overlayId) ?? false;
   return exists ? selection.overlayId : null;
+});
+
+/// A música está selecionada (e existe)?
+final audioSelectedProvider = Provider<bool>((ref) {
+  final selection = ref.watch(selectionProvider);
+  final hasAudio = ref.watch(
+    projectProvider.select((s) => s?.project.audio != null),
+  );
+  return selection is AudioSelection && hasAudio;
 });

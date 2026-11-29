@@ -8,6 +8,8 @@ import '../../../app/theme/sg_theme.dart';
 import '../../../core/models/models.dart';
 import '../../../core/timeline/timeline.dart';
 import '../../../core/utils/time_format.dart';
+import '../../audio/application/audio_controller.dart';
+import '../../audio/presentation/waveform_view.dart';
 import '../../editor/application/selection.dart';
 import '../../overlays/application/overlays_controller.dart';
 import '../../preview/application/playback_controller.dart';
@@ -545,7 +547,7 @@ class _OverlayBarState extends ConsumerState<_OverlayBar> {
   }
 }
 
-class _AudioTrackLane extends StatelessWidget {
+class _AudioTrackLane extends ConsumerWidget {
   const _AudioTrackLane({
     required this.audio,
     required this.totalMs,
@@ -557,22 +559,51 @@ class _AudioTrackLane extends StatelessWidget {
   final double pxPerMs;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = context.sg;
-    if (audio == null) {
-      return const _LaneBackground(
-        placeholder: 'Sem música',
-        child: SizedBox(),
+    final plan = ref.watch(audioPlanProvider);
+    if (audio == null || plan == null || totalMs == 0) {
+      return _LaneBackground(
+        placeholder: audio == null ? 'Sem música' : audio!.name,
+        child: const SizedBox(),
       );
     }
+    final session = ref.watch(projectProvider);
+    final waveform = ref
+        .watch(waveformProvider(session!.layout.resolve(audio!.path)))
+        .value;
+    final selected = ref.watch(audioSelectedProvider);
     return _LaneBackground(
       child: Align(
         alignment: Alignment.centerLeft,
-        child: Container(
-          width: math.max(2, totalMs * pxPerMs),
-          decoration: BoxDecoration(
-            color: c.trackAudio.withValues(alpha: 0.75),
-            borderRadius: BorderRadius.circular(SgMetrics.radiusSmall - 1),
+        child: GestureDetector(
+          onTap: () => ref.read(selectionProvider.notifier).selectAudio(),
+          child: AnimatedContainer(
+            duration: SgMetrics.fast,
+            width: math.max(2, plan.audioEndMs * pxPerMs),
+            height: double.infinity,
+            decoration: BoxDecoration(
+              color: c.trackAudio.withValues(alpha: selected ? 0.32 : 0.2),
+              borderRadius: BorderRadius.circular(SgMetrics.radiusSmall - 1),
+              border: Border.all(
+                color: selected
+                    ? Colors.white
+                    : c.trackAudio.withValues(alpha: 0.6),
+                width: selected ? 1.5 : 0.5,
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(SgMetrics.radiusSmall - 1),
+              child: CustomPaint(
+                painter: TimelineWaveformPainter(
+                  waveform: waveform,
+                  plan: plan,
+                  pxPerMs: pxPerMs,
+                  color: c.trackAudio,
+                  separatorColor: Colors.white.withValues(alpha: 0.5),
+                ),
+              ),
+            ),
           ),
         ),
       ),

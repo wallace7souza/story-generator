@@ -7,6 +7,7 @@ import '../../../app/widgets/sg_button.dart';
 import '../../../app/widgets/sg_panel.dart';
 import '../../../core/timeline/timeline.dart';
 import '../../../core/utils/time_format.dart';
+import '../../audio/application/audio_preview_controller.dart';
 import '../../editor/application/selection.dart';
 import '../../images/application/image_actions.dart';
 import '../../projects/application/project_providers.dart';
@@ -170,7 +171,32 @@ class _TransportBar extends ConsumerWidget {
                 style: SgText.mono(c).copyWith(color: c.textPrimary),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 6),
+            Consumer(
+              builder: (context, ref, _) {
+                final hasAudio = ref.watch(
+                  projectProvider.select((s) => s?.project.audio != null),
+                );
+                final preview = ref.watch(audioPreviewProvider);
+                return SgIconButton(
+                  icon: preview.muted || !hasAudio
+                      ? CupertinoIcons.speaker_slash_fill
+                      : CupertinoIcons.speaker_2_fill,
+                  tooltip: !hasAudio
+                      ? 'Sem música'
+                      : preview.error ??
+                            (preview.muted
+                                ? 'Ativar som do preview'
+                                : 'Silenciar preview'),
+                  color: preview.error != null ? c.warning : null,
+                  iconSize: 14,
+                  onPressed: hasAudio
+                      ? ref.read(audioPreviewProvider.notifier).toggleMute
+                      : null,
+                );
+              },
+            ),
+            const SizedBox(width: 6),
             Container(width: 0.5, height: 18, color: c.separator),
             const SizedBox(width: 12),
             if (canvas != null)

@@ -11,7 +11,7 @@ como processo externo. Funciona 100% offline.
 | 1 — Fundação | modelos, JSON, autosave, projetos, timeline, UI base | ✅ concluída |
 | 2 — Imagens | importação, ordenação, propriedades, canvas, preview | ✅ concluída |
 | 3 — Composição | transições, overlays, zoom, posição | ✅ concluída |
-| 4 — Áudio | importação, volume, recorte, fades, loop, preview simples | ⏳ |
+| 4 — Áudio | importação, volume, recorte, fades, loop, preview simples | ✅ concluída |
 | 5 — Renderização | FFmpeg, vídeo mestre, divisão, progresso, cancelamento | ⏳ |
 | 6 — Distribuição | MSIX / Microsoft Store | ⏳ |
 
@@ -68,5 +68,10 @@ test/              espelha lib/
 - **Estado**: Riverpod (sem geração de código); modelos imutáveis escritos à mão.
 - **Visual**: inspirado no macOS — fonte Inter (OFL, embutida), Mica do Windows 11,
   barra de título própria, sem ondulações Material.
+- **Áudio no preview**: `audioplayers` (Media Foundation do Windows, sem DLLs
+  extras). O plugin exige `_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS`
+  (definido em `windows/CMakeLists.txt`) para compilar com o MSVC do VS 2026.
+- **Música**: `core/audio/audio_plan.dart` é a fonte única de posição, volume,
+  fades e repetição — usado pelo preview e para gerar o filtro FFmpeg.
 - **FFmpeg**: build GPL com libx264, distribuído como executável separado
   (exige aviso de licença GPL no pacote).

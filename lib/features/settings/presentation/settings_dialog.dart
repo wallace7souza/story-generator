@@ -6,6 +6,7 @@ import '../../../app/widgets/sg_button.dart';
 import '../../../app/widgets/sg_controls.dart';
 import '../../../app/widgets/sg_dialog.dart';
 import '../../../core/models/models.dart';
+import '../../audio/application/audio_controller.dart';
 import '../../projects/application/project_actions.dart';
 import '../../projects/application/project_providers.dart';
 
@@ -79,6 +80,40 @@ class _SettingsDialog extends ConsumerWidget {
                 onPressed: () => ProjectActions.revealInExplorer(paths.root),
               ),
             ],
+          ),
+          const SizedBox(height: 18),
+          label('FFmpeg (renderização e leitura de áudio)'),
+          Consumer(
+            builder: (context, ref, _) {
+              final tools = ref.watch(ffmpegToolsProvider);
+              return tools.when(
+                loading: () => Text('Procurando…', style: SgText.caption(c)),
+                error: (_, _) =>
+                    Text('Erro ao procurar', style: SgText.caption(c)),
+                data: (t) => Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      t == null
+                          ? CupertinoIcons.exclamationmark_triangle_fill
+                          : CupertinoIcons.checkmark_circle_fill,
+                      size: 14,
+                      color: t == null ? c.warning : c.success,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        t == null
+                            ? 'Não encontrado. A exportação não funcionará até o '
+                                  'FFmpeg estar disponível.'
+                            : 'Encontrado (${t.source})\n${t.ffmpeg}',
+                        style: SgText.caption(c).copyWith(height: 1.4),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
           const SizedBox(height: 18),
           Text(

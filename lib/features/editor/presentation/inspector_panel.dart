@@ -7,6 +7,7 @@ import '../../../app/widgets/sg_controls.dart';
 import '../../../app/widgets/sg_panel.dart';
 import '../../../core/models/models.dart';
 import '../../../core/utils/time_format.dart';
+import '../../audio/presentation/audio_inspector.dart';
 import '../../images/presentation/image_inspector.dart';
 import '../../overlays/presentation/overlay_inspector.dart';
 import '../../projects/application/project_actions.dart';
@@ -22,9 +23,12 @@ class InspectorPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final imageId = ref.watch(selectedImageIdProvider);
     final overlayId = ref.watch(selectedOverlayIdProvider);
+    final audioSelected = ref.watch(audioSelectedProvider);
     return AnimatedSwitcher(
       duration: SgMetrics.fast,
-      child: imageId != null
+      child: audioSelected
+          ? const AudioInspector(key: ValueKey('audio'))
+          : imageId != null
           ? ImageInspector(key: ValueKey(imageId), imageId: imageId)
           : overlayId != null
           ? OverlayInspector(key: ValueKey(overlayId), overlayId: overlayId)

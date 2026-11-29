@@ -5,6 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/sg_theme.dart';
 import '../../../app/widgets/sg_panel.dart';
+import '../../../core/services/asset_importer.dart';
+import '../../audio/application/audio_actions.dart';
+import '../../audio/application/audio_controller.dart';
 import '../../audio/presentation/audio_section.dart';
 import '../../images/application/image_actions.dart';
 import '../../images/application/images_controller.dart';
@@ -75,6 +78,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       ref.read(imagesControllerProvider).remove(imageId);
       return;
     }
+    if (ref.read(audioSelectedProvider)) {
+      ref.read(audioControllerProvider).remove();
+      return;
+    }
     final overlayId = ref.read(selectedOverlayIdProvider);
     if (overlayId != null) {
       ref.read(overlaysControllerProvider).remove(overlayId);
@@ -120,10 +127,19 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
               _dragging = false;
               _overOverlays = false;
             });
+            // Áudio vai para a música onde quer que seja solto.
+            final audio = paths.where(AssetKind.audio.accepts).toList();
+            final visuals = paths
+                .where((p) => !AssetKind.audio.accepts(p))
+                .toList();
+            if (audio.isNotEmpty) {
+              AudioActions.importPath(context, ref, audio.first);
+            }
+            if (visuals.isEmpty) return;
             if (toOverlays) {
-              OverlayActions.importPaths(context, ref, paths);
+              OverlayActions.importPaths(context, ref, visuals);
             } else {
-              ImageActions.importPaths(context, ref, paths);
+              ImageActions.importPaths(context, ref, visuals);
             }
           },
           child: Stack(
