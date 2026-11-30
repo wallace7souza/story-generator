@@ -18,6 +18,7 @@ import '../features/settings/presentation/settings_dialog.dart';
 import 'theme/sg_theme.dart';
 import 'widgets/app_glyph.dart';
 import 'widgets/sg_button.dart';
+import 'widgets/sg_shortcuts.dart';
 import 'widgets/sg_toast.dart';
 import 'window/app_window.dart';
 import 'window/title_bar.dart';
@@ -96,7 +97,7 @@ class _Shell extends ConsumerWidget {
     final c = context.sg;
     final hasProject = ref.watch(projectProvider.select((s) => s != null));
 
-    return CallbackShortcuts(
+    return SgShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
             ProjectActions.newProject(context, ref),

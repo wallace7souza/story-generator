@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/sg_theme.dart';
 import '../../../app/widgets/sg_panel.dart';
+import '../../../app/widgets/sg_shortcuts.dart';
 import '../../../core/services/asset_importer.dart';
 import '../../audio/application/audio_actions.dart';
 import '../../audio/application/audio_controller.dart';
@@ -50,17 +51,6 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     return (box.localToGlobal(Offset.zero) & box.size).contains(global);
   }
 
-  /// Atalhos não devem disparar enquanto o usuário digita num campo.
-  bool get _typing {
-    final focused = FocusManager.instance.primaryFocus?.context;
-    return focused != null &&
-        focused.findAncestorWidgetOfExactType<EditableText>() != null;
-  }
-
-  void _guard(VoidCallback action) {
-    if (!_typing) action();
-  }
-
   void _step(int delta) {
     final timeline = ref.read(timelineProvider);
     if (timeline == null || timeline.isEmpty) return;
@@ -91,22 +81,22 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.sg;
-    return CallbackShortcuts(
+    // Teclas simples são devolvidas aos campos de texto (ver SgShortcuts).
+    return SgShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.space): () =>
-            _guard(ref.read(playbackProvider.notifier).toggle),
-        const SingleActivator(LogicalKeyboardKey.delete): () =>
-            _guard(_removeSelected),
+            ref.read(playbackProvider.notifier).toggle,
+        const SingleActivator(LogicalKeyboardKey.delete): () => _removeSelected,
         const SingleActivator(LogicalKeyboardKey.backspace): () =>
-            _guard(_removeSelected),
+            _removeSelected,
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-            _guard(() => _step(-1)),
+            () => _step(-1),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
-            _guard(() => _step(1)),
+            () => _step(1),
         const SingleActivator(LogicalKeyboardKey.home): () =>
-            _guard(() => ref.read(playbackProvider.notifier).seek(0)),
+            () => ref.read(playbackProvider.notifier).seek(0),
         const SingleActivator(LogicalKeyboardKey.escape): () =>
-            _guard(ref.read(selectionProvider.notifier).clear),
+            ref.read(selectionProvider.notifier).clear,
       },
       child: Focus(
         autofocus: true,
