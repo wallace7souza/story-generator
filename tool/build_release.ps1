@@ -13,7 +13,9 @@
 #>
 param(
   [switch]$Store,
-  [switch]$SkipTests
+  [switch]$SkipTests,
+  # Também gera o ZIP portátil e copia tudo para build/release/.
+  [switch]$Portable
 )
 $ErrorActionPreference = "Stop"
 # Ferramentas nativas escrevem progresso no stderr; o sucesso é decidido
@@ -63,6 +65,33 @@ try {
 
   $msix = Get-ChildItem (Join-Path $root "build\msix") -Filter *.msix | Sort-Object LastWriteTime | Select-Object -Last 1
   Write-Host ("`nPacote: {0} ({1:N0} MB)" -f $msix.FullName, ($msix.Length / 1MB)) -ForegroundColor Green
+
+  if ($Portable) {
+    $version = ((Get-Content pubspec.yaml | Where-Object { $_ -match '^version:' }) -replace 'version:\s*', '' -split '\+')[0].Trim()
+    $out = Join-Path $root "build\release"
+    if (Test-Path $out) { Remove-Item $out -Recurse -Force }
+    New-Item -ItemType Directory -Force $out | Out-Null
+
+    Step "Runtime do Visual C++ para a versão portátil"
+    # O MSIX já traz o runtime; o ZIP precisa das DLLs ao lado do .exe.
+    $vsRoots = @("${env:ProgramFiles}\Microsoft Visual Studio", "E:\Program Files\Microsoft Visual Studio", "${env:ProgramFiles(x86)}\Microsoft Visual Studio")
+    $crt = Get-ChildItem $vsRoots -Recurse -Directory -Filter "Microsoft.VC14*.CRT" -ErrorAction SilentlyContinue |
+      Where-Object { $_.FullName -match '\\x64\\' -and $_.FullName -notmatch 'onecore|debug' } |
+      Sort-Object FullName | Select-Object -Last 1
+    if (-not $crt) { throw "Runtime do Visual C++ (Microsoft.VC14x.CRT x64) não encontrado." }
+    Copy-Item (Join-Path $crt.FullName "*.dll") $release
+
+    Step "Compactando versão portátil"
+    $zip = Join-Path $out "StoryGenerator-$version-win64-portable.zip"
+    Compress-Archive -Path (Join-Path $release "*") -DestinationPath $zip -CompressionLevel Optimal
+    Copy-Item $msix.FullName (Join-Path $out "StoryGenerator-$version-win64.msix")
+    Get-ChildItem $out | ForEach-Object {
+      $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+      "$hash  $($_.Name)"
+    } | Set-Content (Join-Path $out "SHA256SUMS.txt") -Encoding ascii
+    Write-Host "`nArquivos da release em $out" -ForegroundColor Green
+    Get-ChildItem $out | ForEach-Object { Write-Host ("  {0} ({1:N0} MB)" -f $_.Name, ($_.Length / 1MB)) }
+  }
 }
 finally {
   Pop-Location
