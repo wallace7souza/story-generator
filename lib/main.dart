@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/app.dart';
+import 'app/licenses.dart';
 import 'app/window/app_window.dart';
 import 'core/services/app_paths.dart';
 import 'core/services/project_repository.dart';
@@ -10,6 +11,7 @@ import 'features/projects/application/project_providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerThirdPartyLicenses();
   await AppWindow.initialize();
 
   final paths = await AppPaths.resolve();

@@ -13,18 +13,21 @@ como processo externo. Funciona 100% offline.
 | 3 — Composição | transições, overlays, zoom, posição | ✅ concluída |
 | 4 — Áudio | importação, volume, recorte, fades, loop, preview simples | ✅ concluída |
 | 5 — Renderização | FFmpeg, vídeo mestre, divisão, progresso, cancelamento | ✅ concluída |
-| 6 — Distribuição | MSIX / Microsoft Store | ⏳ |
+| 6 — Distribuição | MSIX / Microsoft Store | ✅ pacote pronto — falta a identidade do Partner Center |
 
 ## Pré-requisitos (desenvolvimento)
 
 - Flutter 3.41+ (canal stable), Visual Studio 2022+ com "Desktop development with C++"
 - Modo de desenvolvedor do Windows ativo (plugins usam symlinks)
-- FFmpeg/FFprobe (a partir da Fase 5): `winget install Gyan.FFmpeg`
+- FFmpeg/FFprobe: `.\tool\fetch_ffmpeg.ps1` (baixa o build usado no pacote para
+  `third_party/ffmpeg`) ou qualquer FFmpeg 7.1+ no PATH. Para forçar uma pasta:
+  `$env:STORY_GENERATOR_FFMPEG_DIR = "..."`
 
 ```powershell
 flutter pub get
 flutter test
 flutter run -d windows
+.\tool\build_release.ps1      # gera build/msix/StoryGenerator.msix (ver docs/distribuicao.md)
 ```
 
 ## Estrutura

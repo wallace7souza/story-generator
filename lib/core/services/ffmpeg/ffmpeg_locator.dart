@@ -18,6 +18,7 @@ class FfmpegTools {
 }
 
 /// Encontra o FFmpeg, nesta ordem:
+/// 0. `STORY_GENERATOR_FFMPEG_DIR`, se definida;
 /// 1. embutido no app: `<pasta do exe>/ffmpeg/ffmpeg.exe` (distribuição);
 /// 2. no PATH do sistema;
 /// 3. instalação do winget (`Gyan.FFmpeg`), útil em desenvolvimento.
@@ -40,6 +41,13 @@ class FfmpegLocator {
   }
 
   Future<FfmpegTools?> _find() async {
+    // 0. Forçado por variável de ambiente (desenvolvimento/testes)
+    final forced = _env['STORY_GENERATOR_FFMPEG_DIR'];
+    if (forced != null && forced.isNotEmpty) {
+      final found = await _pair(forced, 'STORY_GENERATOR_FFMPEG_DIR');
+      if (found != null) return found;
+    }
+
     // 1. Embutido
     final bundled = await _pair(
       p.join(_exeDir, 'ffmpeg'),

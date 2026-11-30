@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.storygenerator" "\0"
-            VALUE "FileDescription", "story_generator" "\0"
+            VALUE "CompanyName", "Story Generator" "\0"
+            VALUE "FileDescription", "Story Generator" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "story_generator" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.storygenerator. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Story Generator" "\0"
             VALUE "OriginalFilename", "story_generator.exe" "\0"
-            VALUE "ProductName", "story_generator" "\0"
+            VALUE "ProductName", "Story Generator" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

@@ -1,7 +1,9 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/sg_theme.dart';
+import '../../../app/widgets/app_glyph.dart';
 import '../../../app/widgets/sg_button.dart';
 import '../../../app/widgets/sg_controls.dart';
 import '../../../app/widgets/sg_dialog.dart';
@@ -116,9 +118,28 @@ class _SettingsDialog extends ConsumerWidget {
             },
           ),
           const SizedBox(height: 18),
-          Text(
-            'Story Generator 0.1.0 · funciona totalmente offline',
-            style: SgText.caption(c),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Story Generator 0.1.0 · funciona totalmente offline',
+                  style: SgText.caption(c),
+                ),
+              ),
+              SgButton(
+                label: 'Licenças de terceiros',
+                variant: SgButtonVariant.plain,
+                onPressed: () => showLicensePage(
+                  context: context,
+                  applicationName: 'Story Generator',
+                  applicationVersion: '0.1.0',
+                  applicationIcon: const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: AppGlyph(size: 56),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

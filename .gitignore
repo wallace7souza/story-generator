@@ -43,3 +43,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# FFmpeg baixado por tool/fetch_ffmpeg.ps1
+/third_party/ffmpeg/
+# Pacotes gerados
+*.msix
+
