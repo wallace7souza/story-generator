@@ -9,6 +9,8 @@ import 'package:window_manager/window_manager.dart';
 import '../core/models/models.dart';
 import '../core/services/autosave_service.dart';
 import '../features/editor/presentation/editor_screen.dart';
+import '../features/export/application/export_controller.dart';
+import '../features/export/presentation/export_dialog.dart';
 import '../features/projects/application/project_actions.dart';
 import '../features/projects/application/project_providers.dart';
 import '../features/projects/presentation/welcome_screen.dart';
@@ -47,6 +49,8 @@ class _StoryGeneratorAppState extends ConsumerState<StoryGeneratorApp>
   @override
   Future<void> onWindowClose() async {
     try {
+      // Um render em andamento é cancelado e seus temporários removidos.
+      await ref.read(exportProvider.notifier).cancel();
       await ref.read(projectProvider.notifier).flush();
     } finally {
       await windowManager.destroy();
@@ -120,6 +124,13 @@ class _Shell extends ConsumerWidget {
             ProjectActions.saveCopy(context, ref),
         const SingleActivator(LogicalKeyboardKey.comma, control: true): () =>
             showSettingsDialog(context),
+        const SingleActivator(LogicalKeyboardKey.keyE, control: true): () {
+          final hasImages =
+              ref.read(projectProvider)?.project.images.isNotEmpty ?? false;
+          if (hasImages && !ref.read(exportProvider.notifier).isRunning) {
+            showExportDialog(context, ref);
+          }
+        },
       },
       child: Focus(
         autofocus: true,
@@ -254,11 +265,25 @@ class _EditorTitleBar extends ConsumerWidget {
             onPressed: () => showSettingsDialog(context),
           ),
           const SizedBox(width: 10),
-          const SgButton(
-            label: 'Exportar',
-            icon: CupertinoIcons.square_arrow_up,
-            variant: SgButtonVariant.primary,
-            tooltip: 'A exportação será habilitada na Fase 5',
+          Consumer(
+            builder: (context, ref, _) {
+              final hasImages = ref.watch(
+                projectProvider.select(
+                  (s) => s?.project.images.isNotEmpty ?? false,
+                ),
+              );
+              return SgButton(
+                label: 'Exportar',
+                icon: CupertinoIcons.square_arrow_up,
+                variant: SgButtonVariant.primary,
+                tooltip: hasImages
+                    ? 'Exportar vídeo (Ctrl+E)'
+                    : 'Adicione imagens para exportar',
+                onPressed: hasImages
+                    ? () => showExportDialog(context, ref)
+                    : null,
+              );
+            },
           ),
         ],
       ),

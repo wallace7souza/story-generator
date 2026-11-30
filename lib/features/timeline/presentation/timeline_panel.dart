@@ -11,6 +11,7 @@ import '../../../core/utils/time_format.dart';
 import '../../audio/application/audio_controller.dart';
 import '../../audio/presentation/waveform_view.dart';
 import '../../editor/application/selection.dart';
+import '../../export/application/export_controller.dart';
 import '../../overlays/application/overlays_controller.dart';
 import '../../preview/application/playback_controller.dart';
 import '../../projects/application/project_providers.dart';
@@ -46,7 +47,8 @@ class TimelinePanel extends ConsumerWidget {
               const Spacer(),
               Text(
                 'Duração ${formatTimecode(timeline.totalMs)}  ·  '
-                'arquivos de até ${formatDurationShort(maxSegment)}',
+                'arquivos de até ${formatDurationShort(maxSegment)}'
+                '${(ref.watch(splitPlanProvider)?.count ?? 0) > 1 ? '  ·  ${ref.watch(splitPlanProvider)!.count} partes' : ''}',
                 style: SgText.caption(c),
               ),
             ],
@@ -119,6 +121,38 @@ class TimelinePanel extends ConsumerWidget {
                           _trackHeight,
                         ),
                       ],
+                    ),
+                    // Cortes previstos entre os arquivos exportados.
+                    Consumer(
+                      builder: (context, ref, _) {
+                        final plan = ref.watch(splitPlanProvider);
+                        if (plan == null || plan.count < 2) {
+                          return const SizedBox.shrink();
+                        }
+                        return Stack(
+                          children: [
+                            for (final (i, cut) in plan.cutFrames.indexed)
+                              Positioned(
+                                left:
+                                    _labelWidth +
+                                    framesToMs(cut, timeline.fps) * pxPerMs -
+                                    0.5,
+                                top: 0,
+                                bottom: 4,
+                                child: IgnorePointer(
+                                  child: Tooltip(
+                                    message:
+                                        'Início da parte ${i + 2} de ${plan.count}',
+                                    child: Container(
+                                      width: 1,
+                                      color: c.danger.withValues(alpha: 0.7),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
                     ),
                     // Cursor de reprodução (reconstrói sozinho a cada frame).
                     Consumer(

@@ -89,6 +89,68 @@ class MediaInfoService {
     }
   }
 
+  /// Largura e altura de uma imagem (para o render), via ffprobe.
+  Future<(int, int)?> imageSize(String path) async {
+    final tools = await _locator.locate();
+    if (tools == null) return null;
+    try {
+      final result = await Process.run(tools.ffprobe, [
+        '-v',
+        'error',
+        '-select_streams',
+        'v:0',
+        '-show_entries',
+        'stream=width,height',
+        '-of',
+        'csv=p=0:s=x',
+        path,
+      ]);
+      if (result.exitCode != 0) return null;
+      final parts = (result.stdout as String).trim().split('x');
+      final w = int.tryParse(parts.first);
+      final h = parts.length > 1 ? int.tryParse(parts[1]) : null;
+      return w == null || h == null ? null : (w, h);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Contagem de pacotes de vídeo e duração do áudio de um MP4 exportado.
+  Future<({int videoFrames, int audioMs, String pixFmt})?> verifyOutput(
+    String path,
+  ) async {
+    final tools = await _locator.locate();
+    if (tools == null) return null;
+    try {
+      final result = await Process.run(tools.ffprobe, [
+        '-v',
+        'error',
+        '-count_packets',
+        '-show_entries',
+        'stream=codec_type,nb_read_packets,duration,pix_fmt',
+        '-of',
+        'json',
+        path,
+      ], stdoutEncoding: utf8);
+      if (result.exitCode != 0) return null;
+      final json = jsonDecode(result.stdout as String) as Map<String, Object?>;
+      final streams = (json['streams'] as List).cast<Map<String, Object?>>();
+      final video = streams.firstWhere((s) => s['codec_type'] == 'video');
+      final audio = streams
+          .where((s) => s['codec_type'] == 'audio')
+          .firstOrNull;
+      return (
+        videoFrames: int.parse('${video['nb_read_packets']}'),
+        audioMs: audio == null
+            ? 0
+            : ((double.tryParse('${audio['duration']}') ?? 0) * 1000).round(),
+        pixFmt: '${video['pix_fmt']}',
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Forma de onda com [buckets] picos, decodificando em mono 8 kHz.
   Future<Waveform?> waveform(String path, {int buckets = 1200}) async {
     final tools = await _locator.locate();
